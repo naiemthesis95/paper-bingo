@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>BINGO — Paper Grid</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span id="headerGridBadge" class="brand-mark" aria-hidden="true">5×5</span>
+        <h1 class="brand-word">BINGO</h1>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="helpBtn" type="button" class="btn btn-ghost icon-btn" title="Rules" aria-label="Rules">📖</button>
+        <button id="soundToggleBtn" type="button" class="btn btn-ghost icon-btn" aria-pressed="true" title="Sound" aria-label="Sound">🔊</button>
+      </div>
+    </header>
+
+    <main id="lobbyView" class="view active">
+      <section class="card lobby-card">
+        <div class="card-header">
+          <h2>Room &amp; Grid Setup ✏️</h2>
+        </div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>Name</span>
+            <input id="playerNameInput" type="text" maxlength="20" value="Player 1" />
+          </label>
+
+          <label class="field">
+            <span>Room Code</span>
+            <div class="inline-group">
+              <input id="roomCodeInput" type="text" maxlength="12" placeholder="BINGO42" />
+              <button id="randomRoomBtn" type="button" class="btn btn-secondary">Generate 🎲</button>
+            </div>
+          </label>
+
+          <label class="field">
+            <span>Grid Size</span>
+            <select id="gridSizeSelect">
+              <option value="5" selected>5 × 5 (BINGO)</option>
+              <option value="6">6 × 6 (BINGOS)</option>
+              <option value="7">7 × 7 (BINGOES)</option>
+              <option value="8">8 × 8 (BINGOWIN)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Turn Timer (sec, 0 = off)</span>
+            <input id="turnTimerInput" type="number" min="0" max="120" value="0" />
+          </label>
+        </div>
+
+        <div class="options-row">
+          <label class="checkbox-label">
+            <input id="allowDiagonalsCheckbox" type="checkbox" checked />
+            <span>Allow diagonals ↗️</span>
+          </label>
+        </div>
+
+        <div class="lobby-actions">
+          <button id="hostRoomBtn" type="button" class="btn btn-primary">Create Room 🏠</button>
+          <button id="joinRoomBtn" type="button" class="btn btn-secondary">Join Room 🤝</button>
+        </div>
+      </section>
+
+      <section class="card bot-card">
+        <div class="bot-header">
+          <div>
+            <h2>Play With Bot 🤖</h2>
+            <p class="muted">Offline match</p>
+          </div>
+          <label class="field compact-field">
+            <span>Difficulty</span>
+            <select id="botDifficultySelect">
+              <option value="easy" selected>Easy 🌱</option>
+              <option value="medium">Medium ⚡</option>
+              <option value="hard">Hard 🧠</option>
+            </select>
+          </label>
+        </div>
+        <button id="playBotBtn" type="button" class="btn btn-primary full-btn">Start Bot Match 🤖</button>
+      </section>
+    </main>
+
+    <main id="gameView" class="view">
+      <section class="status-bar card">
+        <div class="status-left">
+          <div>
+            <span class="meta-label">Room 🏷️</span>
+            <strong id="activeRoomCode" class="mono">------</strong>
+          </div>
+          <div>
+            <span class="meta-label">Players 👥</span>
+            <strong id="playersSummary">Waiting...</strong>
+          </div>
+          <div>
+            <span class="meta-label">Clock ⏱️</span>
+            <strong id="matchClockDisplay" class="mono">00:00</strong>
+          </div>
+          <div>
+            <span class="meta-label">Left 🔢</span>
+            <strong id="remainingCountDisplay" class="mono">25</strong>
+          </div>
+          <div id="timerWrap" class="hidden">
+            <span class="meta-label">Turn ⏳</span>
+            <strong id="timerDisplay" class="mono">0s</strong>
+          </div>
+        </div>
+
+        <div class="status-right">
+          <span id="turnBanner" class="turn-pill">Setup ✏️</span>
+          <button id="pauseBtn" type="button" class="btn btn-ghost btn-sm">Pause ⏸️</button>
+          <button id="leaveRoomBtn" type="button" class="btn btn-ghost btn-sm">Leave 🚪</button>
+        </div>
+      </section>
+
+      <div id="reactionBanner" class="reaction-banner hidden" aria-live="polite"></div>
+
+      <section id="setupToolbar" class="setup-toolbar card">
+        <div class="setup-copy">
+          <strong>Prepare Grid 📝</strong>
+          <span>Tap two cells to swap, shuffle, or use manual edit.</span>
+        </div>
+        <div class="setup-buttons">
+          <button id="shuffleGridBtn" type="button" class="btn btn-secondary btn-sm">Shuffle 🔀</button>
+          <button id="toggleManualBtn" type="button" class="btn btn-secondary btn-sm">Manual: Off ✍️</button>
+          <button id="readyBtn" type="button" class="btn btn-primary btn-sm">Lock In Grid 🔒</button>
+        </div>
+      </section>
+
+      <section class="board-stage card">
+        <div class="board-stage-top">
+          <span id="linesCountLabel" class="mono">0 lines</span>
+          <button id="wordAxisBtn" type="button" class="btn btn-ghost btn-sm">Letters: Horizontal ↔️</button>
+        </div>
+
+        <div id="callSpotlight" class="call-spotlight hidden" aria-live="assertive">
+          <span id="callSpotlightBy" class="call-spotlight-by"></span>
+          <strong id="callSpotlightNum" class="call-spotlight-num">--</strong>
+        </div>
+
+        <div id="boardAxisWrap" class="board-axis-wrap axis-horizontal">
+          <div id="wordLetters" class="word-letters" aria-label="Target word letters"></div>
+          <div id="bingoGrid" class="bingo-grid" role="grid" aria-label="Bingo Grid"></div>
+        </div>
+
+        <div id="opponentProgress" class="opponent-progress">
+          <span class="meta-label">Opponent 👀</span>
+          <div id="opponentLetters" class="mini-letters"></div>
+        </div>
+      </section>
+
+      <section class="chat-panel card">
+        <div class="chat-header">
+          <strong>Room Chat 💬</strong>
+          <span id="chatStatus" class="muted">Ready</span>
+        </div>
+        <div class="reaction-bar" role="group" aria-label="Quick reactions">
+          <button type="button" class="reaction-btn" data-emoji="🤗" title="Hug">🤗</button>
+          <button type="button" class="reaction-btn" data-emoji="❤️" title="Heart">❤️</button>
+          <button type="button" class="reaction-btn" data-emoji="😊" title="Smile">😊</button>
+          <button type="button" class="reaction-btn" data-emoji="😢" title="Cry">😢</button>
+          <button type="button" class="reaction-btn" data-emoji="👏" title="Clap">👏</button>
+          <button type="button" class="reaction-btn" data-emoji="🎉" title="Party">🎉</button>
+        </div>
+        <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" type="text" maxlength="160" placeholder="Say something..." autocomplete="off" />
+          <button type="submit" class="btn btn-primary btn-sm">Send ➤</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="helpTitle">Rules 📖</h2>
+        <button id="closeHelpBtn" type="button" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+      <ul class="rules-list">
+        <li>Arrange <code>1..N</code> on your grid (swap, shuffle, or manual) and lock in.</li>
+        <li>Words are fixed by grid size: <code>BINGO</code>, <code>BINGOS</code>, <code>BINGOES</code>, <code>BINGOWIN</code>.</li>
+        <li>Tap an uncrossed number on your grid on your turn to call it for both players.</li>
+        <li>Completed rows, columns, and optional diagonals strike one letter. First to finish wins.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="winOverlay" class="win-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="winWord">
+    <div class="win-card">
+      <div id="winWord" class="win-word">BINGO!</div>
+      <p id="winSubtitle" class="win-subtitle">You completed the word first.</p>
+      <div class="win-actions">
+        <button id="rematchBtn" type="button" class="btn btn-primary">Play Again 🔄</button>
+        <button id="winToLobbyBtn" type="button" class="btn btn-secondary">Lobby 🏠</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
