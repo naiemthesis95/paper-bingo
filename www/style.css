@@ -59,6 +59,16 @@ code,
   border-radius: var(--radius);
 }
 
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1.5px solid var(--text);
+  background: var(--ink-invert-bg);
+}
+
+
 .brand {
   display: flex;
   align-items: center;
