@@ -4,13 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0a0a0a" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <link rel="apple-touch-icon" href="logo.jpg" />
   <title>BINGO — Paper Grid</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
+  <div id="floatingEmojiLayer" class="floating-emoji-layer" aria-hidden="true"></div>
+
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
+        <img src="logo.jpg" alt="BINGO logo" class="brand-logo" onerror="this.style.display='none'" />
         <span id="headerGridBadge" class="brand-mark" aria-hidden="true">5×5</span>
         <h1 class="brand-word">BINGO</h1>
       </div>
@@ -24,49 +30,72 @@
     <main id="lobbyView" class="view active">
       <section class="card lobby-card">
         <div class="card-header">
-          <h2>Room &amp; Grid Setup ✏️</h2>
+          <h2>Start Match ✏️</h2>
         </div>
 
         <div class="form-grid">
           <label class="field">
-            <span>Name</span>
+            <span>Your Name</span>
             <input id="playerNameInput" type="text" maxlength="20" value="Player 1" />
           </label>
-
-          <label class="field">
-            <span>Room Code</span>
-            <div class="inline-group">
-              <input id="roomCodeInput" type="text" maxlength="12" placeholder="BINGO42" />
-              <button id="randomRoomBtn" type="button" class="btn btn-secondary">Generate 🎲</button>
-            </div>
-          </label>
-
-          <label class="field">
-            <span>Grid Size</span>
-            <select id="gridSizeSelect">
-              <option value="5" selected>5 × 5 (BINGO)</option>
-              <option value="6">6 × 6 (BINGOS)</option>
-              <option value="7">7 × 7 (BINGOES)</option>
-              <option value="8">8 × 8 (BINGOWIN)</option>
-            </select>
-          </label>
-
-          <label class="field">
-            <span>Turn Timer (sec, 0 = off)</span>
-            <input id="turnTimerInput" type="number" min="0" max="120" value="0" />
-          </label>
         </div>
 
-        <div class="options-row">
-          <label class="checkbox-label">
-            <input id="allowDiagonalsCheckbox" type="checkbox" checked />
-            <span>Allow diagonals ↗️</span>
-          </label>
+        <div class="mode-choice-row">
+          <button id="chooseHostBtn" type="button" class="btn btn-primary">Host Game 🏠</button>
+          <button id="chooseJoinBtn" type="button" class="btn btn-secondary">Join Game 🤝</button>
         </div>
 
-        <div class="lobby-actions">
-          <button id="hostRoomBtn" type="button" class="btn btn-primary">Create Room 🏠</button>
-          <button id="joinRoomBtn" type="button" class="btn btn-secondary">Join Room 🤝</button>
+        <!-- Host Setup Panel -->
+        <div id="hostPanel" class="sub-panel hidden">
+          <div class="form-grid">
+            <label class="field">
+              <span>Room Code</span>
+              <div class="inline-group">
+                <input id="hostRoomCodeInput" type="text" maxlength="12" placeholder="BINGO42" />
+                <button id="randomRoomBtn" type="button" class="btn btn-secondary">Random 🎲</button>
+              </div>
+            </label>
+
+            <label class="field">
+              <span>Grid Size</span>
+              <select id="gridSizeSelect">
+                <option value="5" selected>5 × 5 (BINGO)</option>
+                <option value="6">6 × 6 (BINGOS)</option>
+                <option value="7">7 × 7 (BINGOES)</option>
+                <option value="8">8 × 8 (BINGOWIN)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Turn Timer (sec, 0 = off)</span>
+              <input id="turnTimerInput" type="number" min="0" max="120" value="0" />
+            </label>
+          </div>
+
+          <div class="options-row">
+            <label class="checkbox-label">
+              <input id="allowDiagonalsCheckbox" type="checkbox" checked />
+              <span>Allow diagonals ↗️</span>
+            </label>
+          </div>
+
+          <div class="lobby-actions">
+            <button id="createRoomBtn" type="button" class="btn btn-primary full-btn">Create Room 🚀</button>
+          </div>
+        </div>
+
+        <!-- Join Setup Panel (code only) -->
+        <div id="joinPanel" class="sub-panel hidden">
+          <div class="form-grid">
+            <label class="field">
+              <span>Room Code</span>
+              <input id="joinRoomCodeInput" type="text" maxlength="12" placeholder="Enter room code" autocomplete="off" />
+            </label>
+          </div>
+
+          <div class="lobby-actions">
+            <button id="enterRoomBtn" type="button" class="btn btn-primary full-btn">Enter Game ➤</button>
+          </div>
         </div>
       </section>
 
@@ -85,7 +114,7 @@
             </select>
           </label>
         </div>
-        <button id="playBotBtn" type="button" class="btn btn-primary full-btn">Start Bot Match 🤖</button>
+        <button id="playBotBtn" type="button" class="btn btn-secondary full-btn">Start Bot Match 🤖</button>
       </section>
     </main>
 
@@ -120,8 +149,6 @@
           <button id="leaveRoomBtn" type="button" class="btn btn-ghost btn-sm">Leave 🚪</button>
         </div>
       </section>
-
-      <div id="reactionBanner" class="reaction-banner hidden" aria-live="polite"></div>
 
       <section id="setupToolbar" class="setup-toolbar card">
         <div class="setup-copy">
@@ -196,7 +223,9 @@
 
   <div id="winOverlay" class="win-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="winWord">
     <div class="win-card">
+      <div class="win-party" aria-hidden="true">🎉 🎊 🎉</div>
       <div id="winWord" class="win-word">BINGO!</div>
+      <div id="winOutcomeBadge" class="win-outcome">YOU WON!</div>
       <p id="winSubtitle" class="win-subtitle">You completed the word first.</p>
       <div class="win-actions">
         <button id="rematchBtn" type="button" class="btn btn-primary">Play Again 🔄</button>
@@ -205,6 +234,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
