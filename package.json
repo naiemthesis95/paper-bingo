@@ -1,0 +1,10 @@
+{
+  "name": "paper-bingo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Black-and-white multiplayer Paper Bingo web app",
+  "scripts": {
+    "check": "node --check app.js && node -e \"const fs=require('fs'); for (const f of ['index.html','style.css','app.js']) if (!fs.existsSync(f)) process.exit(1);\"",
+    "build": "npm run check"
+  }
+}
