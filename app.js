@@ -93,6 +93,7 @@
       playBotBtn: $("playBotBtn"),
       activeRoomCode: $("activeRoomCode"),
       playersSummary: $("playersSummary"),
+      scorelineDisplay: $("scorelineDisplay"),
       matchClockDisplay: $("matchClockDisplay"),
       remainingCountDisplay: $("remainingCountDisplay"),
       timerWrap: $("timerWrap"),
@@ -385,13 +386,7 @@
       state.syncingLock = true;
 
       const strikes = strikesOf(state.grid);
-      const me = {
-        id: state.playerId,
-        name: state.playerName,
-        lockedIn: state.lockedIn,
-        strikes,
-        won: strikes >= state.targetWord.length,
-      };
+      const won = strikes >= state.targetWord.length;
 
       const finishSync = () => {
         state.syncingLock = false;
@@ -438,7 +433,15 @@
           room.turnTimerSec = state.turnTimerSec;
         }
 
-        room.players[state.playerId] = me;
+        const existingWins = Number(room.players[state.playerId]?.wins) || 0;
+        room.players[state.playerId] = {
+          id: state.playerId,
+          name: state.playerName,
+          lockedIn: state.lockedIn,
+          strikes,
+          won,
+          wins: existingWins,
+        };
 
         const pids = Object.keys(room.players).sort();
         const allLocked =
@@ -455,9 +458,10 @@
           }
         }
 
-        if (room.phase === "playing" && me.won && !room.winnerId) {
+        if (room.phase === "playing" && won && !room.winnerId) {
           room.winnerId = state.playerId;
           room.phase = "finished";
+          room.players[state.playerId].wins = existingWins + 1;
         }
         return room;
       }, () => {
@@ -680,6 +684,7 @@
         if (mine >= state.targetWord.length || bot >= state.targetWord.length) {
           state.phase = "finished";
           state.winnerId = mine >= state.targetWord.length ? state.playerId : "bot";
+          state.players[state.winnerId].wins = (Number(state.players[state.winnerId].wins) || 0) + 1;
           stopTurnTimer();
           scheduleRender();
           showWin(state.winnerId === state.playerId);
@@ -712,6 +717,7 @@
           if (strikes >= state.targetWord.length && !winnerId) {
             winnerId = callerId;
             phase = "finished";
+            players[callerId].wins = (Number(players[callerId].wins) || 0) + 1;
           }
         }
 
@@ -845,8 +851,8 @@
       state.elapsedSec = 0;
       state.currentTurnPlayerId = state.playerId;
       state.players = {
-        [state.playerId]: { id: state.playerId, name: state.playerName, lockedIn: false, strikes: 0, won: false },
-        bot: { id: "bot", name: `Bot (${state.botDifficulty})`, lockedIn: true, strikes: 0, won: false },
+        [state.playerId]: { id: state.playerId, name: state.playerName, lockedIn: false, strikes: 0, won: false, wins: 0 },
+        bot: { id: "bot", name: `Bot (${state.botDifficulty})`, lockedIn: true, strikes: 0, won: false, wins: 0 },
       };
       stopClock();
 
@@ -903,12 +909,14 @@
           lockedIn: false,
           strikes: 0,
           won: false,
+          wins: Number(state.players[state.playerId]?.wins) || 0,
         };
         state.players.bot = {
           ...state.players.bot,
           lockedIn: true,
           strikes: 0,
           won: false,
+          wins: Number(state.players.bot?.wins) || 0,
         };
         scheduleRender();
         return;
@@ -926,6 +934,7 @@
             lockedIn: false,
             strikes: 0,
             won: false,
+            wins: Number(players[id].wins) || 0,
           };
         });
         players[state.playerId] = {
@@ -934,6 +943,7 @@
           lockedIn: false,
           strikes: 0,
           won: false,
+          wins: Number(players[state.playerId]?.wins) || 0,
         };
         return {
           ...(room || {}),
@@ -980,6 +990,18 @@
         els.playersSummary.textContent = list.length
           ? list.map((p) => `${p.name}${p.lockedIn ? " ✓" : ""}`).join(" vs ")
           : "Waiting...";
+      }
+
+      if (els.scorelineDisplay) {
+        const me = state.players?.[state.playerId];
+        const opp = Object.values(state.players || {}).find((p) => p.id !== state.playerId);
+        if (me && opp) {
+          els.scorelineDisplay.textContent = `${me.name} ${Number(me.wins) || 0} - ${Number(opp.wins) || 0} ${opp.name}`;
+        } else if (me) {
+          els.scorelineDisplay.textContent = `${me.name} ${Number(me.wins) || 0}`;
+        } else {
+          els.scorelineDisplay.textContent = "0 - 0";
+        }
       }
 
       if (els.remainingCountDisplay) {
