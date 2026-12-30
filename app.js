@@ -25,7 +25,7 @@
       mode: "room",
       isHost: false,
       hostId: null,
-      minGamesToClose: 1,
+      minGamesToClose: 2,
       completedMatches: 0,
       closeRequest: null,
       roomStatus: "open",
@@ -39,6 +39,7 @@
       targetWord: "BINGO",
       wordAxis: "horizontal",
       allowDiagonals: true,
+      showOpponentProgress: true,
       turnTimerSec: 0,
       phase: "lobby",
       grid: [],
@@ -100,6 +101,7 @@
       minGamesToCloseSelect: $("minGamesToCloseSelect"),
       turnTimerInput: $("turnTimerInput"),
       allowDiagonalsCheckbox: $("allowDiagonalsCheckbox"),
+      showOpponentProgressCheckbox: $("showOpponentProgressCheckbox"),
       createRoomBtn: $("createRoomBtn"),
       enterRoomBtn: $("enterRoomBtn"),
       botDifficultySelect: $("botDifficultySelect"),
@@ -131,6 +133,7 @@
       boardAxisWrap: $("boardAxisWrap"),
       wordLetters: $("wordLetters"),
       bingoGrid: $("bingoGrid"),
+      opponentProgress: $("opponentProgress"),
       opponentLetters: $("opponentLetters"),
       chatStatus: $("chatStatus"),
       chatMessages: $("chatMessages"),
@@ -496,6 +499,7 @@
           gridSize: state.gridSize,
           targetWord: state.targetWord,
           allowDiagonals: state.allowDiagonals,
+          showOpponentProgress: state.showOpponentProgress,
           turnTimerSec: state.turnTimerSec,
           phase: "setup",
           calledNumbers: [],
@@ -517,6 +521,7 @@
           room.gridSize = state.gridSize;
           room.targetWord = state.targetWord;
           room.allowDiagonals = state.allowDiagonals;
+          room.showOpponentProgress = state.showOpponentProgress;
           room.turnTimerSec = state.turnTimerSec;
           room.minGamesToClose = state.minGamesToClose;
           room.completedMatches = 0;
@@ -726,6 +731,7 @@
       state.gridSize = Number(room.gridSize) || state.gridSize;
       state.targetWord = WORDS[state.gridSize] || "BINGO";
       state.allowDiagonals = room.allowDiagonals !== false;
+      state.showOpponentProgress = room.showOpponentProgress !== false;
       state.turnTimerSec = Number(room.turnTimerSec) || 0;
       state.phase = incomingPhase;
       state.calledNumbers = Array.isArray(room.calledNumbers) ? room.calledNumbers : [];
@@ -1079,7 +1085,7 @@
         state.hostId = isHostCreate ? state.playerId : null;
         state.minGamesToClose = isHostCreate
           ? Math.max(0, Number(els.minGamesToCloseSelect?.value) || 0)
-          : 1;
+          : 2;
         state.completedMatches = 0;
         state.closeRequest = null;
         state.roomStatus = "open";
@@ -1090,6 +1096,9 @@
         state.gridSize = Number(els.gridSizeSelect?.value) || 5;
         state.targetWord = WORDS[state.gridSize] || "BINGO";
         state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
+        state.showOpponentProgress = isHostCreate
+          ? Boolean(els.showOpponentProgressCheckbox?.checked)
+          : true;
         state.turnTimerSec = Math.max(0, Math.min(120, Number(els.turnTimerInput?.value) || 0));
         state.grid = shuffleGrid(state.gridSize);
         state.lockedIn = false;
@@ -1137,6 +1146,7 @@
       state.gridSize = Number(els.gridSizeSelect?.value) || 5;
       state.targetWord = WORDS[state.gridSize] || "BINGO";
       state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
+      state.showOpponentProgress = Boolean(els.showOpponentProgressCheckbox?.checked);
       state.turnTimerSec = Math.max(0, Math.min(120, Number(els.turnTimerInput?.value) || 0));
       state.grid = shuffleGrid(state.gridSize);
       state.botGrid = shuffleGrid(state.gridSize);
@@ -1482,7 +1492,8 @@
         });
       }
 
-      if (els.opponentLetters) {
+      els.opponentProgress?.classList.toggle("hidden", !state.showOpponentProgress);
+      if (els.opponentLetters && state.showOpponentProgress) {
         const opp = Object.values(state.players || {}).find((p) => p.id !== state.playerId);
         els.opponentLetters.innerHTML = "";
         if (!opp) {
