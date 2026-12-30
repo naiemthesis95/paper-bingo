@@ -8,7 +8,7 @@
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
   <link rel="apple-touch-icon" href="logo.jpg" />
   <title>BINGO — Paper Grid</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <div id="floatingEmojiLayer" class="floating-emoji-layer" aria-hidden="true"></div>
@@ -63,6 +63,17 @@
                 <option value="6">6 × 6 (BINGOS)</option>
                 <option value="7">7 × 7 (BINGOES)</option>
                 <option value="8">8 × 8 (BINGOWIN)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Games Before Close</span>
+              <select id="minGamesToCloseSelect">
+                <option value="0">0 (Anytime)</option>
+                <option value="1">2 Games</option>
+                <option value="2" selected>5 Games</option>
+                <option value="3">10 Games</option>
+                <option value="5">15 Games</option>
               </select>
             </label>
           </div>
@@ -146,14 +157,16 @@
           <span id="turnBanner" class="turn-pill">Setup ✏️</span>
           <button id="pauseBtn" type="button" class="btn btn-ghost btn-sm">Pause ⏸️</button>
           <button id="leaveRoomBtn" type="button" class="btn btn-ghost btn-sm">Leave 🚪</button>
+          <button id="closeRoomBtn" type="button" class="btn btn-ghost btn-sm hidden" disabled>Close 🔒</button>
         </div>
       </section>
 
       <section class="board-stage card">
-                <div class="board-stage-top">
+        <div class="board-stage-top">
           <button id="rattleBtn" type="button" class="btn btn-ghost btn-sm">Rattle (2) 🔔</button>
           <button id="wordAxisBtn" type="button" class="btn btn-ghost btn-sm">Letters: Horizontal ↔️</button>
         </div>
+
         <div class="spotlight-slot">
           <div id="callSpotlight" class="call-spotlight is-empty" aria-live="assertive">
             <span id="callSpotlightBy" class="call-spotlight-by"></span>
@@ -230,6 +243,21 @@
     </div>
   </div>
 
+  <div id="closeConsentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="closeConsentTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="closeConsentTitle">Exit Game? 🚪</h2>
+      </div>
+      <p id="closeConsentText" class="muted" style="margin: 0 0 14px;">
+        Host wants to close this room permanently. Do you agree to exit?
+      </p>
+      <div class="lobby-actions" style="margin-top: 0;">
+        <button id="agreeCloseBtn" type="button" class="btn btn-primary">Agree &amp; Close 🔒</button>
+        <button id="declineCloseBtn" type="button" class="btn btn-secondary">Keep Playing</button>
+      </div>
+    </div>
+  </div>
+
   <div id="winOverlay" class="win-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="winWord">
     <div class="win-card">
       <div class="win-party" aria-hidden="true">🎉 🎊 🎉</div>
@@ -250,6 +278,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

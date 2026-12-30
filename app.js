@@ -23,6 +23,12 @@
       playerId: getPlayerId(),
       playerName: "Player 1",
       mode: "room",
+      isHost: false,
+      hostId: null,
+      minGamesToClose: 1,
+      completedMatches: 0,
+      closeRequest: null,
+      roomStatus: "open",
       botDifficulty: "easy",
       botGrid: [],
       botTimer: null,
@@ -91,6 +97,7 @@
       joinRoomCodeInput: $("joinRoomCodeInput"),
       randomRoomBtn: $("randomRoomBtn"),
       gridSizeSelect: $("gridSizeSelect"),
+      minGamesToCloseSelect: $("minGamesToCloseSelect"),
       turnTimerInput: $("turnTimerInput"),
       allowDiagonalsCheckbox: $("allowDiagonalsCheckbox"),
       createRoomBtn: $("createRoomBtn"),
@@ -107,6 +114,11 @@
       turnBanner: $("turnBanner"),
       pauseBtn: $("pauseBtn"),
       leaveRoomBtn: $("leaveRoomBtn"),
+      closeRoomBtn: $("closeRoomBtn"),
+      closeConsentModal: $("closeConsentModal"),
+      closeConsentText: $("closeConsentText"),
+      agreeCloseBtn: $("agreeCloseBtn"),
+      declineCloseBtn: $("declineCloseBtn"),
       setupToolbar: $("setupToolbar"),
       shuffleGridBtn: $("shuffleGridBtn"),
       toggleManualBtn: $("toggleManualBtn"),
@@ -174,6 +186,49 @@
       } catch {
         state.db = null;
         state.transport = "local";
+      }
+    }
+
+    function isCodeClosed(code, cb) {
+      try {
+        if (localStorage.getItem(`bingo_closed_${code}`) === "1") {
+          cb(true);
+          return;
+        }
+      } catch {}
+
+      if (state.transport === "firebase" && state.db) {
+        state.db.ref(`closedRooms/${code}`).once("value", (snap) => {
+          if (snap.exists()) {
+            cb(true);
+            return;
+          }
+          state.db.ref(`rooms/${code}/status`).once("value", (rSnap) => {
+            cb(rSnap.val() === "closed");
+          });
+        }, () => cb(false));
+        return;
+      }
+
+      try {
+        const raw = localStorage.getItem(`bingo_room_${code}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.status === "closed") {
+            cb(true);
+            return;
+          }
+        }
+      } catch {}
+      cb(false);
+    }
+
+    function markCodeClosed(code) {
+      try {
+        localStorage.setItem(`bingo_closed_${code}`, "1");
+      } catch {}
+      if (state.transport === "firebase" && state.db) {
+        state.db.ref(`closedRooms/${code}`).set({ closedAt: Date.now() }).catch(() => {});
       }
     }
 
@@ -422,6 +477,8 @@
       const guardTimer = setTimeout(finishSync, 2500);
 
       updateRoom((curr) => {
+        if (curr?.status === "closed") return curr;
+
         const room = curr ? {
           ...curr,
           players: { ...(curr.players || {}) },
@@ -429,8 +486,12 @@
           messages: Array.isArray(curr.messages) ? curr.messages.slice() : [],
         } : {
           code: state.roomCode,
+          status: "open",
           roundId: state.roundId || Date.now(),
           matchCount: 0,
+          completedMatches: 0,
+          minGamesToClose: state.minGamesToClose,
+          closeRequest: null,
           hostId: state.playerId,
           gridSize: state.gridSize,
           targetWord: state.targetWord,
@@ -450,12 +511,15 @@
 
         if (!room.roundId) room.roundId = state.roundId || Date.now();
         if (!room.hostId) room.hostId = state.playerId;
+        if (!room.status) room.status = "open";
 
         if (isHostCreate && !curr) {
           room.gridSize = state.gridSize;
           room.targetWord = state.targetWord;
           room.allowDiagonals = state.allowDiagonals;
           room.turnTimerSec = state.turnTimerSec;
+          room.minGamesToClose = state.minGamesToClose;
+          room.completedMatches = 0;
         }
 
         const existingWins = Number(room.players[state.playerId]?.wins) || 0;
@@ -486,6 +550,7 @@
         if (room.phase === "playing" && won && !room.winnerId) {
           room.winnerId = state.playerId;
           room.phase = "finished";
+          room.completedMatches = (Number(room.completedMatches) || 0) + 1;
           room.players[state.playerId].wins = existingWins + 1;
           room.lastLoserId = pids.find((id) => id !== state.playerId) || null;
         }
@@ -493,6 +558,59 @@
       }, () => {
         clearTimeout(guardTimer);
         finishSync();
+      });
+    }
+
+    function requestRoomClose() {
+      if (state.mode !== "room" || !state.isHost) return;
+      const pids = Object.keys(state.players || {});
+      if (pids.length < 2 || state.completedMatches < state.minGamesToClose) return;
+
+      updateRoom((room) => {
+        if (!room || room.hostId !== state.playerId) return room;
+        return {
+          ...room,
+          closeRequest: {
+            byId: state.playerId,
+            byName: state.playerName,
+            opponentAgreed: false,
+            declinedBy: null,
+            at: Date.now(),
+          },
+        };
+      });
+    }
+
+    function respondToCloseRequest(agree) {
+      els.closeConsentModal?.classList.add("hidden");
+      if (state.mode !== "room") return;
+
+      if (!agree) {
+        updateRoom((room) => {
+          if (!room) return room;
+          return {
+            ...room,
+            closeRequest: null,
+          };
+        });
+        return;
+      }
+
+      const code = state.roomCode;
+      updateRoom((room) => {
+        if (!room) return room;
+        return {
+          ...room,
+          status: "closed",
+          closedAt: Date.now(),
+          closeRequest: {
+            ...(room.closeRequest || {}),
+            opponentAgreed: true,
+          },
+        };
+      }, () => {
+        markCodeClosed(code);
+        leaveMatch();
       });
     }
 
@@ -568,6 +686,14 @@
     }
 
     function applyRoom(room) {
+      if (room.status === "closed") {
+        markCodeClosed(state.roomCode);
+        els.closeConsentModal?.classList.add("hidden");
+        leaveMatch();
+        alert("This room has been closed by both players.");
+        return;
+      }
+
       const prevStrikes = strikesOf(state.grid);
       const prevPhase = state.phase;
       const incomingRound = Number(room.roundId) || 0;
@@ -591,6 +717,11 @@
         stopTurnTimer();
       }
 
+      state.hostId = room.hostId || null;
+      state.isHost = state.hostId === state.playerId;
+      state.minGamesToClose = Math.max(0, Number(room.minGamesToClose) || 0);
+      state.completedMatches = Math.max(0, Number(room.completedMatches) || 0);
+      state.closeRequest = room.closeRequest || null;
       state.matchCount = Number(room.matchCount) || 0;
       state.gridSize = Number(room.gridSize) || state.gridSize;
       state.targetWord = WORDS[state.gridSize] || "BINGO";
@@ -603,6 +734,15 @@
       state.lastLoserId = room.lastLoserId || null;
       state.players = room.players || {};
       state.winnerId = room.winnerId || null;
+
+      if (state.closeRequest && !state.isHost && !state.closeRequest.opponentAgreed) {
+        if (els.closeConsentText) {
+          els.closeConsentText.textContent = `${state.closeRequest.byName || "Host"} wants to close room ${state.roomCode} permanently. Agree to exit?`;
+        }
+        els.closeConsentModal?.classList.remove("hidden");
+      } else {
+        els.closeConsentModal?.classList.add("hidden");
+      }
 
       if (incomingPhase === "setup" && !state.syncingLock) {
         const serverPlayer = state.players[state.playerId];
@@ -817,6 +957,7 @@
         let winnerId = room.winnerId || null;
         let phase = room.phase;
         let lastLoserId = room.lastLoserId || null;
+        let completedMatches = Number(room.completedMatches) || 0;
 
         if (players[callerId]) {
           const strikes = strikesOf(state.grid, called);
@@ -824,6 +965,7 @@
           if (strikes >= state.targetWord.length && !winnerId) {
             winnerId = callerId;
             phase = "finished";
+            completedMatches += 1;
             players[callerId].wins = (Number(players[callerId].wins) || 0) + 1;
             lastLoserId = pids.find((id) => id !== callerId) || null;
           }
@@ -837,6 +979,7 @@
           players,
           winnerId,
           lastLoserId,
+          completedMatches,
           phase,
         };
       });
@@ -922,53 +1065,71 @@
     }
 
     function enterRoom(code, isHostCreate) {
-      clearTimeout(state.botTimer);
-      clearTimeout(state.rattleTimer);
-      clearSpotlight();
-      state.mode = "room";
-      state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
-      state.roomCode = code;
-      state.roundId = Date.now();
-      state.matchCount = 0;
-      state.gridSize = Number(els.gridSizeSelect?.value) || 5;
-      state.targetWord = WORDS[state.gridSize] || "BINGO";
-      state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
-      state.turnTimerSec = Math.max(0, Math.min(120, Number(els.turnTimerInput?.value) || 0));
-      state.grid = shuffleGrid(state.gridSize);
-      state.lockedIn = false;
-      state.manualEdit = false;
-      state.selectedIndex = null;
-      state.calledNumbers = [];
-      state.lastCall = null;
-      state.seenCallId = null;
-      state.seenReactionId = null;
-      state.seenRattleId = null;
-      state.rattlesLeft = MAX_RATTLES;
-      state.messages = [];
-      state.winnerId = null;
-      state.lastLoserId = null;
-      state.phase = "setup";
-      state.elapsedSec = 0;
-      state.syncingLock = false;
-      state.turnRecoverySent = false;
-      stopClock();
+      isCodeClosed(code, (closed) => {
+        if (closed) {
+          alert(`Room ${code} is closed and can no longer be accessed.`);
+          return;
+        }
 
-      if (els.headerGridBadge) els.headerGridBadge.textContent = `${state.gridSize}×${state.gridSize}`;
-      if (els.activeRoomCode) els.activeRoomCode.textContent = state.roomCode;
-      if (els.chatStatus) els.chatStatus.textContent = state.transport === "firebase" ? "Firebase 🟢" : "Local ⚪";
-      els.lobbyView?.classList.remove("active");
-      els.gameView?.classList.add("active");
+        clearTimeout(state.botTimer);
+        clearTimeout(state.rattleTimer);
+        clearSpotlight();
+        state.mode = "room";
+        state.isHost = Boolean(isHostCreate);
+        state.hostId = isHostCreate ? state.playerId : null;
+        state.minGamesToClose = isHostCreate
+          ? Math.max(0, Number(els.minGamesToCloseSelect?.value) || 0)
+          : 1;
+        state.completedMatches = 0;
+        state.closeRequest = null;
+        state.roomStatus = "open";
+        state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
+        state.roomCode = code;
+        state.roundId = Date.now();
+        state.matchCount = 0;
+        state.gridSize = Number(els.gridSizeSelect?.value) || 5;
+        state.targetWord = WORDS[state.gridSize] || "BINGO";
+        state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
+        state.turnTimerSec = Math.max(0, Math.min(120, Number(els.turnTimerInput?.value) || 0));
+        state.grid = shuffleGrid(state.gridSize);
+        state.lockedIn = false;
+        state.manualEdit = false;
+        state.selectedIndex = null;
+        state.calledNumbers = [];
+        state.lastCall = null;
+        state.seenCallId = null;
+        state.seenReactionId = null;
+        state.seenRattleId = null;
+        state.rattlesLeft = MAX_RATTLES;
+        state.messages = [];
+        state.winnerId = null;
+        state.lastLoserId = null;
+        state.phase = "setup";
+        state.elapsedSec = 0;
+        state.syncingLock = false;
+        state.turnRecoverySent = false;
+        stopClock();
 
-      safeAttachRoom(state.roomCode);
-      syncPlayer(isHostCreate, true);
-      scheduleRender();
+        if (els.headerGridBadge) els.headerGridBadge.textContent = `${state.gridSize}×${state.gridSize}`;
+        if (els.activeRoomCode) els.activeRoomCode.textContent = state.roomCode;
+        if (els.chatStatus) els.chatStatus.textContent = state.transport === "firebase" ? "Firebase 🟢" : "Local ⚪";
+        els.lobbyView?.classList.remove("active");
+        els.gameView?.classList.add("active");
+
+        safeAttachRoom(state.roomCode);
+        syncPlayer(isHostCreate, true);
+        scheduleRender();
+      });
     }
 
     function enterBot() {
       detachRoom();
       clearTimeout(state.rattleTimer);
       clearSpotlight();
+      els.closeConsentModal?.classList.add("hidden");
       state.mode = "bot";
+      state.isHost = false;
+      state.closeRequest = null;
       state.botDifficulty = els.botDifficultySelect?.value || "easy";
       state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
       state.roomCode = `BOT-${state.botDifficulty.toUpperCase()}`;
@@ -1018,8 +1179,11 @@
       stopClock();
       detachRoom();
       els.winOverlay?.classList.add("hidden");
+      els.closeConsentModal?.classList.add("hidden");
       state.syncingLock = false;
       state.turnRecoverySent = false;
+      state.isHost = false;
+      state.closeRequest = null;
       state.phase = "lobby";
       els.gameView?.classList.remove("active");
       els.lobbyView?.classList.add("active");
@@ -1108,6 +1272,7 @@
           lastCall: null,
           lastReaction: null,
           lastRattle: null,
+          closeRequest: null,
           winnerId: null,
           currentTurnPlayerId: pickStarterId(pids, room),
           players,
@@ -1169,6 +1334,22 @@
         const canPause = state.phase === "playing" || state.phase === "paused";
         els.pauseBtn.disabled = !canPause;
         els.pauseBtn.textContent = state.phase === "paused" ? "Resume ▶️" : "Pause ⏸️";
+      }
+
+      if (els.closeRoomBtn) {
+        const showClose = state.mode === "room" && state.isHost;
+        els.closeRoomBtn.classList.toggle("hidden", !showClose);
+        if (showClose) {
+          const hasPair = Object.keys(state.players || {}).length >= 2;
+          const gamesLeft = Math.max(0, state.minGamesToClose - state.completedMatches);
+          const pending = Boolean(state.closeRequest && !state.closeRequest.opponentAgreed);
+          els.closeRoomBtn.disabled = !hasPair || gamesLeft > 0 || pending;
+          els.closeRoomBtn.textContent = pending
+            ? "Waiting..."
+            : gamesLeft > 0
+              ? `Close (${gamesLeft} left) 🔒`
+              : "Close 🔒";
+        }
       }
 
       if (els.turnBanner) {
@@ -1378,6 +1559,9 @@
       if (e.target === els.helpModal) els.helpModal.classList.add("hidden");
     });
 
+    on(els.agreeCloseBtn, "click", () => respondToCloseRequest(true));
+    on(els.declineCloseBtn, "click", () => respondToCloseRequest(false));
+
     on(els.soundToggleBtn, "click", () => {
       state.soundEnabled = !state.soundEnabled;
       els.soundToggleBtn.textContent = state.soundEnabled ? "🔊" : "🔇";
@@ -1392,6 +1576,7 @@
     on(els.playBotBtn, "click", enterBot);
     on(els.pauseBtn, "click", togglePause);
     on(els.leaveRoomBtn, "click", leaveMatch);
+    on(els.closeRoomBtn, "click", requestRoomClose);
     on(els.winToLobbyBtn, "click", leaveMatch);
     on(els.rematchBtn, "click", rematch);
     on(els.rattleBtn, "click", sendRattle);
