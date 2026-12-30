@@ -39,6 +39,12 @@ code,
   font-size: 0.85rem;
 }
 
+.error-text {
+  margin: 8px 0 0;
+  color: #fca5a5;
+  font-size: 0.84rem;
+}
+
 /* Floating Emoji Layer */
 .floating-emoji-layer {
   position: fixed;

@@ -94,6 +94,7 @@
       chooseJoinBtn: $("chooseJoinBtn"),
       hostPanel: $("hostPanel"),
       joinPanel: $("joinPanel"),
+      joinErrorMsg: $("joinErrorMsg"),
       hostRoomCodeInput: $("hostRoomCodeInput"),
       joinRoomCodeInput: $("joinRoomCodeInput"),
       randomRoomBtn: $("randomRoomBtn"),
@@ -150,6 +151,17 @@
       winOpponentLabel: $("winOpponentLabel"),
       winOpponentGrid: $("winOpponentGrid"),
     };
+
+    function setJoinError(msg) {
+      if (!els.joinErrorMsg) return;
+      if (!msg) {
+        els.joinErrorMsg.textContent = "";
+        els.joinErrorMsg.classList.add("hidden");
+        return;
+      }
+      els.joinErrorMsg.textContent = msg;
+      els.joinErrorMsg.classList.remove("hidden");
+    }
 
     function getPlayerId() {
       const k = "bingo_pid";
@@ -224,6 +236,49 @@
         }
       } catch {}
       cb(false);
+    }
+
+    function checkRoomForJoin(code, cb) {
+      isCodeClosed(code, (closed) => {
+        if (closed) {
+          cb({ ok: false, reason: `Room ${code} is closed and can no longer be joined.` });
+          return;
+        }
+
+        if (state.transport === "firebase" && state.db) {
+          state.db.ref(`rooms/${code}`).once(
+            "value",
+            (snap) => {
+              const room = snap.val();
+              if (!room || room.status === "closed") {
+                cb({ ok: false, reason: `Room ${code} does not exist. Check the code with the host.` });
+                return;
+              }
+              cb({ ok: true, room });
+            },
+            () => {
+              cb({ ok: false, reason: "Could not verify room code. Check your connection and try again." });
+            }
+          );
+          return;
+        }
+
+        try {
+          const raw = localStorage.getItem(`bingo_room_${code}`);
+          if (!raw) {
+            cb({ ok: false, reason: `Room ${code} does not exist in local rooms.` });
+            return;
+          }
+          const room = JSON.parse(raw);
+          if (!room || room.status === "closed") {
+            cb({ ok: false, reason: `Room ${code} is closed.` });
+            return;
+          }
+          cb({ ok: true, room });
+        } catch {
+          cb({ ok: false, reason: `Could not verify room ${code}.` });
+        }
+      });
     }
 
     function markCodeClosed(code) {
@@ -1070,71 +1125,70 @@
       }
     }
 
-    function enterRoom(code, isHostCreate) {
-      isCodeClosed(code, (closed) => {
-        if (closed) {
-          alert(`Room ${code} is closed and can no longer be accessed.`);
-          return;
-        }
+    function enterRoom(code, isHostCreate, existingRoom = null) {
+      clearTimeout(state.botTimer);
+      clearTimeout(state.rattleTimer);
+      clearSpotlight();
+      setJoinError("");
+      state.mode = "room";
+      state.isHost = Boolean(isHostCreate);
+      state.hostId = isHostCreate ? state.playerId : existingRoom?.hostId || null;
+      state.minGamesToClose = isHostCreate
+        ? Math.max(0, Number(els.minGamesToCloseSelect?.value) || 0)
+        : Math.max(0, Number(existingRoom?.minGamesToClose) || 2);
+      state.completedMatches = Math.max(0, Number(existingRoom?.completedMatches) || 0);
+      state.closeRequest = existingRoom?.closeRequest || null;
+      state.roomStatus = "open";
+      state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
+      state.roomCode = code;
+      state.roundId = Number(existingRoom?.roundId) || Date.now();
+      state.matchCount = Number(existingRoom?.matchCount) || 0;
+      state.gridSize = isHostCreate
+        ? Number(els.gridSizeSelect?.value) || 5
+        : Number(existingRoom?.gridSize) || 5;
+      state.targetWord = WORDS[state.gridSize] || "BINGO";
+      state.allowDiagonals = isHostCreate
+        ? Boolean(els.allowDiagonalsCheckbox?.checked)
+        : existingRoom?.allowDiagonals !== false;
+      state.showOpponentProgress = isHostCreate
+        ? Boolean(els.showOpponentProgressCheckbox?.checked)
+        : existingRoom?.showOpponentProgress !== false;
+      state.turnTimerSec = Math.max(0, Math.min(120, Number(els.turnTimerInput?.value) || 0));
+      state.grid = shuffleGrid(state.gridSize);
+      state.lockedIn = false;
+      state.manualEdit = false;
+      state.selectedIndex = null;
+      state.calledNumbers = [];
+      state.lastCall = null;
+      state.seenCallId = null;
+      state.seenReactionId = null;
+      state.seenRattleId = null;
+      state.rattlesLeft = MAX_RATTLES;
+      state.messages = [];
+      state.winnerId = null;
+      state.lastLoserId = null;
+      state.phase = "setup";
+      state.elapsedSec = 0;
+      state.syncingLock = false;
+      state.turnRecoverySent = false;
+      stopClock();
 
-        clearTimeout(state.botTimer);
-        clearTimeout(state.rattleTimer);
-        clearSpotlight();
-        state.mode = "room";
-        state.isHost = Boolean(isHostCreate);
-        state.hostId = isHostCreate ? state.playerId : null;
-        state.minGamesToClose = isHostCreate
-          ? Math.max(0, Number(els.minGamesToCloseSelect?.value) || 0)
-          : 2;
-        state.completedMatches = 0;
-        state.closeRequest = null;
-        state.roomStatus = "open";
-        state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
-        state.roomCode = code;
-        state.roundId = Date.now();
-        state.matchCount = 0;
-        state.gridSize = Number(els.gridSizeSelect?.value) || 5;
-        state.targetWord = WORDS[state.gridSize] || "BINGO";
-        state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
-        state.showOpponentProgress = isHostCreate
-          ? Boolean(els.showOpponentProgressCheckbox?.checked)
-          : true;
-        state.turnTimerSec = Math.max(0, Math.min(120, Number(els.turnTimerInput?.value) || 0));
-        state.grid = shuffleGrid(state.gridSize);
-        state.lockedIn = false;
-        state.manualEdit = false;
-        state.selectedIndex = null;
-        state.calledNumbers = [];
-        state.lastCall = null;
-        state.seenCallId = null;
-        state.seenReactionId = null;
-        state.seenRattleId = null;
-        state.rattlesLeft = MAX_RATTLES;
-        state.messages = [];
-        state.winnerId = null;
-        state.lastLoserId = null;
-        state.phase = "setup";
-        state.elapsedSec = 0;
-        state.syncingLock = false;
-        state.turnRecoverySent = false;
-        stopClock();
+      if (els.headerGridBadge) els.headerGridBadge.textContent = `${state.gridSize}×${state.gridSize}`;
+      if (els.activeRoomCode) els.activeRoomCode.textContent = state.roomCode;
+      if (els.chatStatus) els.chatStatus.textContent = state.transport === "firebase" ? "Firebase 🟢" : "Local ⚪";
+      els.lobbyView?.classList.remove("active");
+      els.gameView?.classList.add("active");
 
-        if (els.headerGridBadge) els.headerGridBadge.textContent = `${state.gridSize}×${state.gridSize}`;
-        if (els.activeRoomCode) els.activeRoomCode.textContent = state.roomCode;
-        if (els.chatStatus) els.chatStatus.textContent = state.transport === "firebase" ? "Firebase 🟢" : "Local ⚪";
-        els.lobbyView?.classList.remove("active");
-        els.gameView?.classList.add("active");
-
-        safeAttachRoom(state.roomCode);
-        syncPlayer(isHostCreate, true);
-        scheduleRender();
-      });
+      safeAttachRoom(state.roomCode);
+      syncPlayer(isHostCreate, true);
+      scheduleRender();
     }
 
     function enterBot() {
       detachRoom();
       clearTimeout(state.rattleTimer);
       clearSpotlight();
+      setJoinError("");
       els.closeConsentModal?.classList.add("hidden");
       state.mode = "bot";
       state.isHost = false;
@@ -1529,6 +1583,7 @@
 
     // Lobby panel buttons
     on(els.chooseHostBtn, "click", () => {
+      setJoinError("");
       els.hostPanel?.classList.remove("hidden");
       els.joinPanel?.classList.add("hidden");
       if (els.hostRoomCodeInput && !els.hostRoomCodeInput.value.trim()) {
@@ -1537,10 +1592,13 @@
     });
 
     on(els.chooseJoinBtn, "click", () => {
+      setJoinError("");
       els.joinPanel?.classList.remove("hidden");
       els.hostPanel?.classList.add("hidden");
       els.joinRoomCodeInput?.focus();
     });
+
+    on(els.joinRoomCodeInput, "input", () => setJoinError(""));
 
     on(els.randomRoomBtn, "click", () => {
       if (els.hostRoomCodeInput) els.hostRoomCodeInput.value = randomCode();
@@ -1550,17 +1608,33 @@
       const raw = els.hostRoomCodeInput?.value || "";
       const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || randomCode();
       if (els.hostRoomCodeInput) els.hostRoomCodeInput.value = code;
-      enterRoom(code, true);
+      isCodeClosed(code, (closed) => {
+        if (closed) {
+          alert(`Room ${code} was previously closed. Pick another code.`);
+          return;
+        }
+        enterRoom(code, true, null);
+      });
     });
 
     on(els.enterRoomBtn, "click", () => {
       const raw = els.joinRoomCodeInput?.value || "";
       const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!code) {
+        setJoinError("Enter a room code to join.");
         els.joinRoomCodeInput?.focus();
         return;
       }
-      enterRoom(code, false);
+      if (els.enterRoomBtn) els.enterRoomBtn.disabled = true;
+      setJoinError("Checking room code...");
+      checkRoomForJoin(code, (res) => {
+        if (els.enterRoomBtn) els.enterRoomBtn.disabled = false;
+        if (!res.ok) {
+          setJoinError(res.reason);
+          return;
+        }
+        enterRoom(code, false, res.room);
+      });
     });
 
     // Modals & header
