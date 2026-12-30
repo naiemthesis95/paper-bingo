@@ -16,6 +16,7 @@
   };
 
   const WORDS = { 5: "BINGO", 6: "BINGOS", 7: "BINGOES", 8: "BINGOWIN" };
+  const MAX_RATTLES = 2;
 
   function boot() {
     const state = {
@@ -27,6 +28,7 @@
       botTimer: null,
       roomCode: "",
       roundId: 0,
+      matchCount: 0,
       gridSize: 5,
       targetWord: "BINGO",
       wordAxis: "horizontal",
@@ -41,7 +43,11 @@
       lastCall: null,
       seenCallId: null,
       spotlightTimer: null,
+      rattlesLeft: MAX_RATTLES,
+      seenRattleId: null,
+      rattleTimer: null,
       currentTurnPlayerId: null,
+      lastLoserId: null,
       players: {},
       messages: [],
       seenReactionId: null,
@@ -105,7 +111,7 @@
       shuffleGridBtn: $("shuffleGridBtn"),
       toggleManualBtn: $("toggleManualBtn"),
       readyBtn: $("readyBtn"),
-      linesCountLabel: $("linesCountLabel"),
+      rattleBtn: $("rattleBtn"),
       wordAxisBtn: $("wordAxisBtn"),
       callSpotlight: $("callSpotlight"),
       callSpotlightBy: $("callSpotlightBy"),
@@ -123,7 +129,11 @@
       winOutcomeBadge: $("winOutcomeBadge"),
       winSubtitle: $("winSubtitle"),
       rematchBtn: $("rematchBtn"),
+      toggleWinRevealBtn: $("toggleWinRevealBtn"),
       winToLobbyBtn: $("winToLobbyBtn"),
+      winOpponentBoardBox: $("winOpponentBoardBox"),
+      winOpponentLabel: $("winOpponentLabel"),
+      winOpponentGrid: $("winOpponentGrid"),
     };
 
     function getPlayerId() {
@@ -223,6 +233,22 @@
         getLines(grid, state.gridSize, set, state.allowDiagonals).length,
         state.targetWord.length
       );
+    }
+
+    function pickStarterId(pids, room) {
+      if (!pids.length) return null;
+      if (state.mode === "bot") {
+        if (state.lastLoserId && pids.includes(state.lastLoserId)) return state.lastLoserId;
+        const order = [state.playerId, "bot"].filter((id) => pids.includes(id));
+        return order[state.matchCount % order.length] || pids[0];
+      }
+      const loser = room?.lastLoserId;
+      if (loser && pids.includes(loser)) return loser;
+      const host = room?.hostId && pids.includes(room.hostId) ? room.hostId : pids[0];
+      if (pids.length >= 2 && (Number(room?.matchCount) || 0) % 2 === 1) {
+        return pids.find((id) => id !== host) || host;
+      }
+      return host;
     }
 
     function beep(kind) {
@@ -404,6 +430,7 @@
         } : {
           code: state.roomCode,
           roundId: state.roundId || Date.now(),
+          matchCount: 0,
           hostId: state.playerId,
           gridSize: state.gridSize,
           targetWord: state.targetWord,
@@ -412,19 +439,17 @@
           phase: "setup",
           calledNumbers: [],
           lastCall: null,
+          lastRattle: null,
           messages: [],
           lastReaction: null,
           currentTurnPlayerId: null,
+          lastLoserId: null,
           winnerId: null,
           players: {},
         };
 
-        if (!room.roundId) {
-          room.roundId = state.roundId || Date.now();
-        }
-        if (!room.hostId) {
-          room.hostId = state.playerId;
-        }
+        if (!room.roundId) room.roundId = state.roundId || Date.now();
+        if (!room.hostId) room.hostId = state.playerId;
 
         if (isHostCreate && !curr) {
           room.gridSize = state.gridSize;
@@ -441,6 +466,7 @@
           strikes,
           won,
           wins: existingWins,
+          grid: state.grid.slice(),
         };
 
         const pids = Object.keys(room.players).sort();
@@ -453,8 +479,7 @@
           if (!anyWon || noCallsYet) {
             room.phase = "playing";
             room.winnerId = null;
-            room.currentTurnPlayerId =
-              room.hostId && room.players[room.hostId] ? room.hostId : pids[0];
+            room.currentTurnPlayerId = pickStarterId(pids, room);
           }
         }
 
@@ -462,12 +487,18 @@
           room.winnerId = state.playerId;
           room.phase = "finished";
           room.players[state.playerId].wins = existingWins + 1;
+          room.lastLoserId = pids.find((id) => id !== state.playerId) || null;
         }
         return room;
       }, () => {
         clearTimeout(guardTimer);
         finishSync();
       });
+    }
+
+    function clearSpotlight() {
+      clearTimeout(state.spotlightTimer);
+      els.callSpotlight?.classList.add("is-empty");
     }
 
     function showCallSpotlight(by, num, callId) {
@@ -478,13 +509,62 @@
       clearTimeout(state.spotlightTimer);
       if (els.callSpotlightBy) els.callSpotlightBy.textContent = `${by} called`;
       if (els.callSpotlightNum) els.callSpotlightNum.textContent = String(num);
-      els.callSpotlight?.classList.remove("hidden");
+      els.callSpotlight?.classList.remove("is-empty");
 
       scheduleRender();
       state.spotlightTimer = setTimeout(() => {
-        els.callSpotlight?.classList.add("hidden");
+        els.callSpotlight?.classList.add("is-empty");
         scheduleRender();
       }, 2000);
+    }
+
+    function triggerGridRattle(byName) {
+      if (!els.bingoGrid) return;
+      clearTimeout(state.rattleTimer);
+      els.bingoGrid.classList.remove("is-rattling");
+      void els.bingoGrid.offsetWidth;
+      els.bingoGrid.classList.add("is-rattling");
+      beep("call");
+      if (byName && els.callSpotlightBy && els.callSpotlightNum && els.callSpotlight?.classList.contains("is-empty")) {
+        els.callSpotlightBy.textContent = `${byName} rattled`;
+        els.callSpotlightNum.textContent = "🔔";
+        els.callSpotlight.classList.remove("is-empty");
+        clearTimeout(state.spotlightTimer);
+        state.spotlightTimer = setTimeout(() => {
+          els.callSpotlight?.classList.add("is-empty");
+        }, 1200);
+      }
+      state.rattleTimer = setTimeout(() => {
+        els.bingoGrid?.classList.remove("is-rattling");
+      }, 480);
+    }
+
+    function sendRattle() {
+      if (state.phase !== "playing" || state.rattlesLeft <= 0) return;
+      state.rattlesLeft -= 1;
+
+      if (state.mode === "bot") {
+        triggerGridRattle("Bot 🤖");
+        renderRattleBtn();
+        return;
+      }
+
+      const entry = {
+        id: `${Date.now()}_${state.playerId}`,
+        fromId: state.playerId,
+        by: state.playerName,
+      };
+      updateRoom((room) => {
+        if (!room) return room;
+        return { ...room, lastRattle: entry };
+      });
+      renderRattleBtn();
+    }
+
+    function renderRattleBtn() {
+      if (!els.rattleBtn) return;
+      els.rattleBtn.textContent = `Rattle (${state.rattlesLeft}) 🔔`;
+      els.rattleBtn.disabled = state.phase !== "playing" || state.rattlesLeft <= 0;
     }
 
     function applyRoom(room) {
@@ -502,14 +582,16 @@
         state.turnRecoverySent = false;
         state.seenCallId = null;
         state.seenReactionId = null;
+        state.seenRattleId = null;
+        state.rattlesLeft = MAX_RATTLES;
         state.elapsedSec = 0;
         state.grid = shuffleGrid(state.gridSize);
-        clearTimeout(state.spotlightTimer);
-        els.callSpotlight?.classList.add("hidden");
+        clearSpotlight();
         stopClock();
         stopTurnTimer();
       }
 
+      state.matchCount = Number(room.matchCount) || 0;
       state.gridSize = Number(room.gridSize) || state.gridSize;
       state.targetWord = WORDS[state.gridSize] || "BINGO";
       state.allowDiagonals = room.allowDiagonals !== false;
@@ -518,17 +600,13 @@
       state.calledNumbers = Array.isArray(room.calledNumbers) ? room.calledNumbers : [];
       state.messages = Array.isArray(room.messages) ? room.messages : [];
       state.currentTurnPlayerId = room.currentTurnPlayerId || null;
+      state.lastLoserId = room.lastLoserId || null;
       state.players = room.players || {};
       state.winnerId = room.winnerId || null;
 
-      // Reconcile local lock state with room state during setup so both players always get Shuffle/Manual
       if (incomingPhase === "setup" && !state.syncingLock) {
         const serverPlayer = state.players[state.playerId];
-        if (serverPlayer) {
-          state.lockedIn = Boolean(serverPlayer.lockedIn);
-        } else {
-          state.lockedIn = false;
-        }
+        state.lockedIn = serverPlayer ? Boolean(serverPlayer.lockedIn) : false;
       }
 
       if (state.currentTurnPlayerId && state.players[state.currentTurnPlayerId]) {
@@ -548,6 +626,13 @@
       if (room.lastReaction?.id && room.lastReaction.id !== state.seenReactionId) {
         state.seenReactionId = room.lastReaction.id;
         launchFloatingEmoji(room.lastReaction.emoji);
+      }
+
+      if (room.lastRattle?.id && room.lastRattle.id !== state.seenRattleId) {
+        state.seenRattleId = room.lastRattle.id;
+        if (room.lastRattle.fromId !== state.playerId) {
+          triggerGridRattle(room.lastRattle.by || "Opponent");
+        }
       }
 
       if (state.phase === "playing" && prevPhase !== "playing") {
@@ -589,6 +674,25 @@
       updateRoom((room) => {
         if (!room) return room;
         return { ...room, lastReaction: entry };
+      });
+    }
+
+    function sendChatMessage(rawText) {
+      const text = (rawText || "").trim().slice(0, 160);
+      if (!text) return;
+      const msg = { sender: state.playerName, text };
+
+      if (state.mode === "bot") {
+        state.messages = [...state.messages, msg, { sender: "Bot 🤖", text: "nice one" }];
+        renderChat();
+        return;
+      }
+
+      updateRoom((room) => {
+        if (!room) return room;
+        const list = Array.isArray(room.messages) ? room.messages.slice(-49) : [];
+        list.push(msg);
+        return { ...room, messages: list };
       });
     }
 
@@ -683,11 +787,13 @@
 
         if (mine >= state.targetWord.length || bot >= state.targetWord.length) {
           state.phase = "finished";
-          state.winnerId = mine >= state.targetWord.length ? state.playerId : "bot";
+          const iWon = mine >= state.targetWord.length;
+          state.winnerId = iWon ? state.playerId : "bot";
+          state.lastLoserId = iWon ? "bot" : state.playerId;
           state.players[state.winnerId].wins = (Number(state.players[state.winnerId].wins) || 0) + 1;
           stopTurnTimer();
           scheduleRender();
-          showWin(state.winnerId === state.playerId);
+          showWin(iWon);
           return;
         }
 
@@ -710,6 +816,7 @@
         const players = { ...(room.players || {}) };
         let winnerId = room.winnerId || null;
         let phase = room.phase;
+        let lastLoserId = room.lastLoserId || null;
 
         if (players[callerId]) {
           const strikes = strikesOf(state.grid, called);
@@ -718,6 +825,7 @@
             winnerId = callerId;
             phase = "finished";
             players[callerId].wins = (Number(players[callerId].wins) || 0) + 1;
+            lastLoserId = pids.find((id) => id !== callerId) || null;
           }
         }
 
@@ -728,6 +836,7 @@
           currentTurnPlayerId: nextTurn,
           players,
           winnerId,
+          lastLoserId,
           phase,
         };
       });
@@ -767,6 +876,29 @@
       }
     }
 
+    function renderOpponentBoardInWin() {
+      if (!els.winOpponentGrid) return;
+      const opp = Object.values(state.players || {}).find((p) => p.id !== state.playerId);
+      const oppGrid = state.mode === "bot" ? state.botGrid : opp?.grid;
+      if (els.winOpponentLabel) {
+        els.winOpponentLabel.textContent = `${opp?.name || "Opponent"} Grid`;
+      }
+      els.winOpponentGrid.style.setProperty("--grid-size", String(state.gridSize));
+      els.winOpponentGrid.innerHTML = "";
+      if (!Array.isArray(oppGrid) || oppGrid.length === 0) {
+        els.winOpponentGrid.innerHTML = `<span class="muted">Grid unavailable</span>`;
+        return;
+      }
+      const calledSet = new Set(state.calledNumbers);
+      oppGrid.forEach((val) => {
+        const cell = document.createElement("div");
+        cell.className = "grid-cell";
+        if (calledSet.has(val)) cell.classList.add("struck");
+        cell.textContent = String(val);
+        els.winOpponentGrid.appendChild(cell);
+      });
+    }
+
     function showWin(iWon) {
       if (els.winWord) els.winWord.textContent = `${state.targetWord}!`;
       if (els.winOutcomeBadge) els.winOutcomeBadge.textContent = iWon ? "YOU WON! 🎉" : "GAME OVER";
@@ -775,6 +907,12 @@
         els.winSubtitle.textContent = iWon
           ? "You struck every letter first!"
           : `${winner} struck every letter first.`;
+      }
+      els.winOpponentBoardBox?.classList.add("hidden");
+      if (els.toggleWinRevealBtn) {
+        els.toggleWinRevealBtn.classList.remove("hidden");
+        els.toggleWinRevealBtn.disabled = false;
+        els.toggleWinRevealBtn.textContent = "Opponent Board 👀";
       }
       els.winOverlay?.classList.remove("hidden");
       if (iWon) {
@@ -785,12 +923,13 @@
 
     function enterRoom(code, isHostCreate) {
       clearTimeout(state.botTimer);
-      clearTimeout(state.spotlightTimer);
-      els.callSpotlight?.classList.add("hidden");
+      clearTimeout(state.rattleTimer);
+      clearSpotlight();
       state.mode = "room";
       state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
       state.roomCode = code;
       state.roundId = Date.now();
+      state.matchCount = 0;
       state.gridSize = Number(els.gridSizeSelect?.value) || 5;
       state.targetWord = WORDS[state.gridSize] || "BINGO";
       state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
@@ -803,8 +942,11 @@
       state.lastCall = null;
       state.seenCallId = null;
       state.seenReactionId = null;
+      state.seenRattleId = null;
+      state.rattlesLeft = MAX_RATTLES;
       state.messages = [];
       state.winnerId = null;
+      state.lastLoserId = null;
       state.phase = "setup";
       state.elapsedSec = 0;
       state.syncingLock = false;
@@ -824,12 +966,13 @@
 
     function enterBot() {
       detachRoom();
-      clearTimeout(state.spotlightTimer);
-      els.callSpotlight?.classList.add("hidden");
+      clearTimeout(state.rattleTimer);
+      clearSpotlight();
       state.mode = "bot";
       state.botDifficulty = els.botDifficultySelect?.value || "easy";
       state.playerName = (els.playerNameInput?.value || "Player").trim().slice(0, 20);
       state.roomCode = `BOT-${state.botDifficulty.toUpperCase()}`;
+      state.matchCount = 0;
       state.gridSize = Number(els.gridSizeSelect?.value) || 5;
       state.targetWord = WORDS[state.gridSize] || "BINGO";
       state.allowDiagonals = Boolean(els.allowDiagonalsCheckbox?.checked);
@@ -845,14 +988,17 @@
       state.lastCall = null;
       state.seenCallId = null;
       state.seenReactionId = null;
+      state.seenRattleId = null;
+      state.rattlesLeft = MAX_RATTLES;
       state.messages = [{ sender: "Bot 🤖", text: `Ready (${state.botDifficulty})` }];
       state.winnerId = null;
+      state.lastLoserId = null;
       state.phase = "setup";
       state.elapsedSec = 0;
       state.currentTurnPlayerId = state.playerId;
       state.players = {
-        [state.playerId]: { id: state.playerId, name: state.playerName, lockedIn: false, strikes: 0, won: false, wins: 0 },
-        bot: { id: "bot", name: `Bot (${state.botDifficulty})`, lockedIn: true, strikes: 0, won: false, wins: 0 },
+        [state.playerId]: { id: state.playerId, name: state.playerName, lockedIn: false, strikes: 0, won: false, wins: 0, grid: state.grid.slice() },
+        bot: { id: "bot", name: `Bot (${state.botDifficulty})`, lockedIn: true, strikes: 0, won: false, wins: 0, grid: state.botGrid.slice() },
       };
       stopClock();
 
@@ -866,8 +1012,8 @@
 
     function leaveMatch() {
       clearTimeout(state.botTimer);
-      clearTimeout(state.spotlightTimer);
-      els.callSpotlight?.classList.add("hidden");
+      clearTimeout(state.rattleTimer);
+      clearSpotlight();
       stopTurnTimer();
       stopClock();
       detachRoom();
@@ -881,9 +1027,9 @@
 
     function rematch() {
       els.winOverlay?.classList.add("hidden");
-      els.callSpotlight?.classList.add("hidden");
+      clearSpotlight();
       clearTimeout(state.botTimer);
-      clearTimeout(state.spotlightTimer);
+      clearTimeout(state.rattleTimer);
 
       state.lockedIn = false;
       state.manualEdit = false;
@@ -894,8 +1040,11 @@
       state.lastCall = null;
       state.seenCallId = null;
       state.seenReactionId = null;
+      state.seenRattleId = null;
+      state.rattlesLeft = MAX_RATTLES;
       state.winnerId = null;
       state.elapsedSec = 0;
+      state.matchCount += 1;
       state.grid = shuffleGrid(state.gridSize);
       stopClock();
       stopTurnTimer();
@@ -903,13 +1052,14 @@
       if (state.mode === "bot") {
         state.botGrid = shuffleGrid(state.gridSize);
         state.phase = "setup";
-        state.currentTurnPlayerId = state.playerId;
+        state.currentTurnPlayerId = pickStarterId([state.playerId, "bot"], null);
         state.players[state.playerId] = {
           ...state.players[state.playerId],
           lockedIn: false,
           strikes: 0,
           won: false,
           wins: Number(state.players[state.playerId]?.wins) || 0,
+          grid: state.grid.slice(),
         };
         state.players.bot = {
           ...state.players.bot,
@@ -917,6 +1067,7 @@
           strikes: 0,
           won: false,
           wins: Number(state.players.bot?.wins) || 0,
+          grid: state.botGrid.slice(),
         };
         scheduleRender();
         return;
@@ -944,17 +1095,21 @@
           strikes: 0,
           won: false,
           wins: Number(players[state.playerId]?.wins) || 0,
+          grid: state.grid.slice(),
         };
+        const pids = Object.keys(players).sort();
         return {
           ...(room || {}),
           code: state.roomCode,
           roundId: nextRoundId,
+          matchCount: (Number(room?.matchCount) || 0) + 1,
           phase: "setup",
           calledNumbers: [],
           lastCall: null,
           lastReaction: null,
+          lastRattle: null,
           winnerId: null,
-          currentTurnPlayerId: room?.hostId || state.playerId,
+          currentTurnPlayerId: pickStarterId(pids, room),
           players,
         };
       }, () => {
@@ -1042,6 +1197,8 @@
           els.turnBanner.textContent = "Done 🏁";
         }
       }
+
+      renderRattleBtn();
     }
 
     function renderSetup() {
@@ -1068,7 +1225,7 @@
       const calledSet = new Set(state.calledNumbers);
       const lines = getLines(state.grid, size, calledSet, state.allowDiagonals);
       const hits = new Set(lines.flat());
-      const spotlightVisible = els.callSpotlight && !els.callSpotlight.classList.contains("hidden");
+      const spotlightVisible = els.callSpotlight && !els.callSpotlight.classList.contains("is-empty");
       const recentNum = spotlightVisible ? state.lastCall?.num : null;
       const canCall = state.phase === "playing" && state.currentTurnPlayerId === state.playerId;
 
@@ -1132,10 +1289,6 @@
       }
 
       const strikes = strikesOf(state.grid);
-      const lines = getLines(state.grid, state.gridSize, new Set(state.calledNumbers), state.allowDiagonals);
-      if (els.linesCountLabel) {
-        els.linesCountLabel.textContent = `${lines.length} line${lines.length === 1 ? "" : "s"}`;
-      }
 
       if (els.wordLetters) {
         els.wordLetters.innerHTML = "";
@@ -1241,9 +1394,26 @@
     on(els.leaveRoomBtn, "click", leaveMatch);
     on(els.winToLobbyBtn, "click", leaveMatch);
     on(els.rematchBtn, "click", rematch);
+    on(els.rattleBtn, "click", sendRattle);
+
+    on(els.toggleWinRevealBtn, "click", () => {
+      const isHidden = els.winOpponentBoardBox?.classList.contains("hidden");
+      if (isHidden) {
+        renderOpponentBoardInWin();
+        els.winOpponentBoardBox?.classList.remove("hidden");
+        if (els.toggleWinRevealBtn) els.toggleWinRevealBtn.textContent = "Hide Board 🙈";
+      } else {
+        els.winOpponentBoardBox?.classList.add("hidden");
+        if (els.toggleWinRevealBtn) els.toggleWinRevealBtn.textContent = "Opponent Board 👀";
+      }
+    });
 
     document.querySelectorAll(".reaction-btn").forEach((btn) => {
       btn.addEventListener("click", () => sendReaction(btn.dataset.emoji));
+    });
+
+    document.querySelectorAll(".callout-btn").forEach((btn) => {
+      btn.addEventListener("click", () => sendChatMessage(btn.dataset.callout));
     });
 
     on(els.shuffleGridBtn, "click", () => {
@@ -1265,11 +1435,13 @@
       state.turnRecoverySent = false;
       if (state.mode === "bot") {
         state.players[state.playerId].lockedIn = true;
+        state.players[state.playerId].grid = state.grid.slice();
         state.phase = "playing";
-        state.currentTurnPlayerId = state.playerId;
+        state.currentTurnPlayerId = pickStarterId([state.playerId, "bot"], null);
         startClock();
         startTurnTimer();
         scheduleRender();
+        scheduleBot();
         return;
       }
       syncPlayer(false, true);
@@ -1283,23 +1455,10 @@
 
     on(els.chatForm, "submit", (e) => {
       e.preventDefault();
-      const text = els.chatInput?.value.trim() || "";
-      if (!text) return;
+      const text = els.chatInput?.value || "";
+      if (!text.trim()) return;
       if (els.chatInput) els.chatInput.value = "";
-      const msg = { sender: state.playerName, text };
-
-      if (state.mode === "bot") {
-        state.messages = [...state.messages, msg, { sender: "Bot 🤖", text: "nice one" }];
-        renderChat();
-        return;
-      }
-
-      updateRoom((room) => {
-        if (!room) return room;
-        const list = Array.isArray(room.messages) ? room.messages.slice(-49) : [];
-        list.push(msg);
-        return { ...room, messages: list };
-      });
+      sendChatMessage(text);
     });
 
     if (els.hostRoomCodeInput) els.hostRoomCodeInput.value = randomCode();

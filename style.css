@@ -353,6 +353,8 @@ code,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
 }
 
 .setup-copy {
@@ -385,17 +387,35 @@ code,
   justify-content: space-between;
 }
 
+/* Dedicated fixed-height slot so call pop-ups never push or wobble the grid */
+.spotlight-slot {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  contain: layout size;
+}
+
 .call-spotlight {
+  width: 100%;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 12px 18px;
+  padding: 8px 18px;
   border: 2px solid var(--text);
   border-radius: 10px;
   background: var(--ink-invert-bg);
   color: var(--ink-invert-fg);
-  animation: callPop 0.28s ease-out;
+  opacity: 1;
+  transition: opacity 0.18s ease;
+}
+
+.call-spotlight.is-empty {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .call-spotlight-by {
@@ -403,18 +423,15 @@ code,
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .call-spotlight-num {
-  font-size: clamp(2.2rem, 8vw, 3.6rem);
+  font-size: clamp(1.9rem, 6vw, 2.8rem);
   font-weight: 900;
   line-height: 1;
-}
-
-@keyframes callPop {
-  0% { transform: scale(0.86); }
-  65% { transform: scale(1.05); }
-  100% { transform: scale(1); }
+  min-width: 2.4ch;
+  text-align: center;
 }
 
 .board-axis-wrap {
@@ -476,6 +493,22 @@ code,
   width: 100%;
   max-width: 480px;
   aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  contain: layout;
+}
+
+.bingo-grid.is-rattling {
+  animation: gridRattle 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes gridRattle {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-6px, 2px) rotate(-0.8deg); }
+  30% { transform: translate(6px, -2px) rotate(0.8deg); }
+  45% { transform: translate(-5px, -2px) rotate(-0.5deg); }
+  60% { transform: translate(5px, 2px) rotate(0.5deg); }
+  75% { transform: translate(-3px, 1px) rotate(-0.3deg); }
+  90% { transform: translate(3px, -1px) rotate(0.3deg); }
 }
 
 .grid-cell {
@@ -490,6 +523,8 @@ code,
   place-items: center;
   cursor: pointer;
   user-select: none;
+  transform: none;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .grid-cell.callable:hover {
@@ -520,18 +555,12 @@ code,
   background: var(--ink-invert-bg);
   color: var(--ink-invert-fg);
   z-index: 2;
-  animation: cellStrikeBig 0.55s ease-out;
+  transform: none;
 }
 
 .grid-cell.recent-call::after {
   background: var(--ink-invert-fg);
   height: 3.5px;
-}
-
-@keyframes cellStrikeBig {
-  0% { transform: scale(0.82); }
-  55% { transform: scale(1.24); }
-  100% { transform: scale(1.08); }
 }
 
 .grid-cell.line-hit {
@@ -593,7 +622,8 @@ code,
   justify-content: space-between;
 }
 
-.reaction-bar {
+.reaction-bar,
+.callout-bar {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -615,6 +645,26 @@ code,
 
 .reaction-btn:active {
   transform: scale(0.92);
+}
+
+.callout-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.callout-btn:hover {
+  border-color: var(--text);
+}
+
+.callout-btn:active {
+  transform: scale(0.95);
 }
 
 .chat-messages {
@@ -658,6 +708,13 @@ code,
   font-size: 0.9rem;
 }
 
+.app-footer {
+  text-align: center;
+  padding: 6px 0 14px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .modal-backdrop,
 .win-overlay {
   position: fixed;
@@ -672,7 +729,9 @@ code,
 .modal-card,
 .win-card {
   width: 100%;
-  max-width: 460px;
+  max-width: 480px;
+  max-height: 90dvh;
+  overflow-y: auto;
   background: var(--surface);
   border: 2px solid var(--text);
   border-radius: 14px;
@@ -753,11 +812,31 @@ code,
 
 .win-subtitle {
   color: var(--muted);
-  margin: 10px 0 18px;
+  margin: 10px 0 16px;
 }
 
 .win-actions {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.win-opponent-board {
+  margin-top: 14px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.reveal-grid {
+  max-width: 260px;
+  cursor: default;
+}
+
+.reveal-grid .grid-cell {
+  cursor: default;
+  font-size: 0.78rem;
 }

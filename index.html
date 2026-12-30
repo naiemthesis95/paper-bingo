@@ -8,7 +8,7 @@
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
   <link rel="apple-touch-icon" href="logo.jpg" />
   <title>BINGO — Paper Grid</title>
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <div id="floatingEmojiLayer" class="floating-emoji-layer" aria-hidden="true"></div>
@@ -149,32 +149,33 @@
         </div>
       </section>
 
-      <section id="setupToolbar" class="setup-toolbar card">
-        <div class="setup-copy">
-          <strong>Prepare Grid 📝</strong>
-          <span>Tap two cells to swap, shuffle, or use manual edit.</span>
-        </div>
-        <div class="setup-buttons">
-          <button id="shuffleGridBtn" type="button" class="btn btn-secondary btn-sm">Shuffle 🔀</button>
-          <button id="toggleManualBtn" type="button" class="btn btn-secondary btn-sm">Manual: Off ✍️</button>
-          <button id="readyBtn" type="button" class="btn btn-primary btn-sm">Lock In Grid 🔒</button>
-        </div>
-      </section>
-
       <section class="board-stage card">
-        <div class="board-stage-top">
-          <span id="linesCountLabel" class="mono">0 lines</span>
+                <div class="board-stage-top">
+          <button id="rattleBtn" type="button" class="btn btn-ghost btn-sm">Rattle (2) 🔔</button>
           <button id="wordAxisBtn" type="button" class="btn btn-ghost btn-sm">Letters: Horizontal ↔️</button>
         </div>
-
-        <div id="callSpotlight" class="call-spotlight hidden" aria-live="assertive">
-          <span id="callSpotlightBy" class="call-spotlight-by"></span>
-          <strong id="callSpotlightNum" class="call-spotlight-num">--</strong>
+        <div class="spotlight-slot">
+          <div id="callSpotlight" class="call-spotlight is-empty" aria-live="assertive">
+            <span id="callSpotlightBy" class="call-spotlight-by"></span>
+            <strong id="callSpotlightNum" class="call-spotlight-num">--</strong>
+          </div>
         </div>
 
         <div id="boardAxisWrap" class="board-axis-wrap axis-horizontal">
           <div id="wordLetters" class="word-letters" aria-label="Target word letters"></div>
           <div id="bingoGrid" class="bingo-grid" role="grid" aria-label="Bingo Grid"></div>
+        </div>
+
+        <div id="setupToolbar" class="setup-toolbar">
+          <div class="setup-copy">
+            <strong>Prepare Grid 📝</strong>
+            <span>Tap two cells to swap, shuffle, or use manual edit.</span>
+          </div>
+          <div class="setup-buttons">
+            <button id="shuffleGridBtn" type="button" class="btn btn-secondary btn-sm">Shuffle 🔀</button>
+            <button id="toggleManualBtn" type="button" class="btn btn-secondary btn-sm">Manual: Off ✍️</button>
+            <button id="readyBtn" type="button" class="btn btn-primary btn-sm">Lock In Grid 🔒</button>
+          </div>
         </div>
 
         <div id="opponentProgress" class="opponent-progress">
@@ -196,6 +197,13 @@
           <button type="button" class="reaction-btn" data-emoji="👏" title="Clap">👏</button>
           <button type="button" class="reaction-btn" data-emoji="🎉" title="Party">🎉</button>
         </div>
+        <div class="callout-bar" role="group" aria-label="Quick chat call outs">
+          <button type="button" class="callout-btn" data-callout="Your turn!">Your turn!</button>
+          <button type="button" class="callout-btn" data-callout="One line left!">One line left!</button>
+          <button type="button" class="callout-btn" data-callout="Nice call!">Nice call!</button>
+          <button type="button" class="callout-btn" data-callout="Close game!">Close game!</button>
+          <button type="button" class="callout-btn" data-callout="Rematch?">Rematch?</button>
+        </div>
         <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
         <form id="chatForm" class="chat-form">
           <input id="chatInput" type="text" maxlength="160" placeholder="Say something..." autocomplete="off" />
@@ -203,6 +211,8 @@
         </form>
       </section>
     </main>
+
+    <footer class="app-footer">made with 💚 by naiem</footer>
   </div>
 
   <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
@@ -215,7 +225,7 @@
         <li>Arrange <code>1..N</code> on your grid (swap, shuffle, or manual) and lock in.</li>
         <li>Words are fixed by grid size: <code>BINGO</code>, <code>BINGOS</code>, <code>BINGOES</code>, <code>BINGOWIN</code>.</li>
         <li>Tap an uncrossed number on your grid on your turn to call it for both players.</li>
-        <li>Completed rows, columns, and optional diagonals strike one letter. First to finish wins.</li>
+        <li>Completed rows, columns, and optional diagonals strike one letter. First to finish wins; loser goes first on rematch.</li>
       </ul>
     </div>
   </div>
@@ -226,13 +236,20 @@
       <div id="winWord" class="win-word">BINGO!</div>
       <div id="winOutcomeBadge" class="win-outcome">YOU WON!</div>
       <p id="winSubtitle" class="win-subtitle">You completed the word first.</p>
+
       <div class="win-actions">
         <button id="rematchBtn" type="button" class="btn btn-primary">Play Again 🔄</button>
+        <button id="toggleWinRevealBtn" type="button" class="btn btn-secondary">Opponent Board 👀</button>
         <button id="winToLobbyBtn" type="button" class="btn btn-secondary">Lobby 🏠</button>
+      </div>
+
+      <div id="winOpponentBoardBox" class="win-opponent-board hidden">
+        <div id="winOpponentLabel" class="muted">Opponent Grid</div>
+        <div id="winOpponentGrid" class="bingo-grid reveal-grid"></div>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
