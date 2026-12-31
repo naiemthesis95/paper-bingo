@@ -392,9 +392,7 @@
           osc.start();
           osc.stop(ctx.currentTime + 0.45);
         }
-      } catch {
-        // Ignore blocked audio
-      }
+      } catch {}
     }
 
     function startClock() {
@@ -459,9 +457,7 @@
       try {
         const raw = localStorage.getItem(`bingo_room_${code}`);
         if (raw) applyRoom(JSON.parse(raw));
-      } catch {
-        // Ignore storage errors
-      }
+      } catch {}
     }
 
     function updateRoom(fn, onDone) {
@@ -1581,7 +1577,6 @@
       els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
     }
 
-    // Lobby panel buttons
     on(els.chooseHostBtn, "click", () => {
       setJoinError("");
       els.hostPanel?.classList.remove("hidden");
@@ -1637,7 +1632,6 @@
       });
     });
 
-    // Modals & header
     on(els.helpBtn, "click", () => els.helpModal?.classList.remove("hidden"));
     on(els.closeHelpBtn, "click", () => els.helpModal?.classList.add("hidden"));
     on(els.helpModal, "click", (e) => {
