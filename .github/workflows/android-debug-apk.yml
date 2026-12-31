@@ -16,7 +16,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK licenses and packages
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "Using SDK_ROOT=$SDK_ROOT"
+          mkdir -p "$SDK_ROOT/licenses"
+          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          sdkmanager --sdk_root="$SDK_ROOT" --install \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Scaffold minimal WebView Android project
         run: |
@@ -113,7 +122,7 @@ jobs:
           import android.webkit.WebViewClient;
 
           public class MainActivity extends Activity {
-            private static final String GAME_URL = "https://naiem.github.io/bingo/";
+            private static final String GAME_URL = "https://naiemthesis95.github.io/paper-bingo/";
 
             @Override
             protected void onCreate(Bundle savedInstanceState) {
