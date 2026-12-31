@@ -396,7 +396,6 @@ code,
   justify-content: space-between;
 }
 
-/* Dedicated fixed-height slot so call pop-ups never push or wobble the grid */
 .spotlight-slot {
   min-height: 64px;
   display: flex;
