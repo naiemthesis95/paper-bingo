@@ -21,11 +21,29 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "Using SDK_ROOT=$SDK_ROOT"
           mkdir -p "$SDK_ROOT/licenses"
-          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          sdkmanager --sdk_root="$SDK_ROOT" --install \
-            "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0"
+
+          SDKMANAGER="$(find "$SDK_ROOT" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SDKMANAGER" ]; then
+            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+            export PATH="$(dirname "$SDKMANAGER"):$PATH"
+            yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+
+            MISSING=""
+            [ -d "$SDK_ROOT/platform-tools" ] || MISSING="$MISSING platform-tools"
+            [ -d "$SDK_ROOT/platforms/android-34" ] || MISSING="$MISSING platforms;android-34"
+            [ -d "$SDK_ROOT/build-tools/34.0.0" ] || MISSING="$MISSING build-tools;34.0.0"
+
+            if [ -n "$MISSING" ]; then
+              sdkmanager --sdk_root="$SDK_ROOT" --install $MISSING
+            else
+              echo "SDK packages already present."
+            fi
+          else
+            echo "sdkmanager not found under $SDK_ROOT; checking existing SDK folders."
+            ls -la "$SDK_ROOT" || true
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Scaffold minimal WebView Android project
         run: |
